@@ -28,15 +28,19 @@ namespace MwSkinAdditions {
             this.animator = animator;
             this.source = source;
             if (model) {
-                boneTransform = model.transform.Find(source.targetBonePath);
                 shouldApply = (
                     // in a run
                     (Run.instance && ((source.contexts & TransformContexts.Run) == TransformContexts.Run)) ||
                     // in css
                     (!Run.instance && ((source.contexts & TransformContexts.CSS) == TransformContexts.CSS))
                 );
-                SetRelativeBoneByPath(source.relativeBonePath);
-                if (boneTransform) {
+                if (shouldApply) {
+                    boneTransform = model.transform.Find(source.targetBonePath);
+                    SetRelativeBoneByPath(source.relativeBonePath);
+                    if (boneTransform) {
+                        resolved = true;
+                    }
+                } else {
                     resolved = true;
                 }
             }

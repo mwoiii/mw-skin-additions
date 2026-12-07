@@ -1,6 +1,10 @@
+## 1.3.1
+
+- TransformInstances that evaluate `shouldApply` to false now count as resolved, and thus no longer log errors regarding bone path resolution
+
 ## 1.3.0
 
-- Added Corrective BlendShapes functionality
+- Added basic Corrective BlendShapes functionality
 
 ## 1.2.0
 

@@ -85,9 +85,11 @@ namespace MwSkinAdditions {
                 TransformationInstance transformInstance = new TransformationInstance(model, animator, boneTransformations[i]);
 
                 if (transformInstance.resolved) {
-                    transformInstances.Add(transformInstance);
-                    if (!transformReversions.ContainsKey(transformInstance.boneTransform)) {
-                        transformReversions.Add(transformInstance.boneTransform, new TransformationReversion(transformInstance.boneTransform));
+                    if (transformInstance.shouldApply) {
+                        transformInstances.Add(transformInstance);
+                        if (!transformReversions.ContainsKey(transformInstance.boneTransform)) {
+                            transformReversions.Add(transformInstance.boneTransform, new TransformationReversion(transformInstance.boneTransform));
+                        }
                     }
                 } else {
                     Log.Error($"Failed to resolve TransformationInstance with target bone path \"{transformInstance.source.targetBonePath}\"");
@@ -108,7 +110,7 @@ namespace MwSkinAdditions {
 
         private void ApplyPostionAndScale() {
             foreach (var instance in transformInstances) {
-                if (instance == null || !instance.shouldApply) {
+                if (instance == null) {
                     continue;
                 }
 
