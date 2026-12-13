@@ -13,6 +13,8 @@ namespace MwSkinAdditions {
 
         public VoiceGroup[] voiceGroups = null;
 
+        public TalkBlendShapeAnimation[] talkingAnimations = null;
+
         public Texture customIcon {
             get {
                 return customIcons == null || customIcons.Length <= 0 ? null : customIcons[0];

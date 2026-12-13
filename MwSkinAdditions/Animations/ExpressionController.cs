@@ -8,6 +8,7 @@ namespace MwSkinAdditions {
 
         private EventSubOptions options;
 
+        // dumb but can't change now or mods break
         private CharacterBody cachedCharacterBody;
 
         public CharacterBody characterBody {
@@ -38,6 +39,8 @@ namespace MwSkinAdditions {
 
         private int blinkStoppers;
 
+        private ExpressionState[] talkStates;
+
         private class ExpressionState {
             public Coroutine coroutine;
             public BlendShapeAnimation animation;
@@ -52,6 +55,18 @@ namespace MwSkinAdditions {
         public override void Init(EventSub eventSub) {
             options = eventSub?.options;
             eventSub.Death += (GameObject body) => { inDeathState = true; };
+        }
+
+        private void Start() {
+            if (options.talkingAnimations != null) {
+                talkStates = new ExpressionState[options.talkingAnimations.Length];
+                for (int i = 0; i < options.talkingAnimations.Length; i++) {
+                    talkStates[i] = new ExpressionState() {
+                        animation = options.talkingAnimations[i],
+                        skinnedMeshRenderer = GetSkinnedMeshRenderer(options.talkingAnimations[i].meshName),
+                    };
+                }
+            }
         }
 
         public void TryPlayAnimation(BlendShapeAnimation animation) {
@@ -100,6 +115,28 @@ namespace MwSkinAdditions {
             }
         }
 
+        private bool TrySetTalkExpression(ExpressionState talkState) {
+            var currentExpressionState = GetFeatureState(talkState.animation.feature);
+
+            if (currentExpressionState == talkState) {
+                return true;
+            }
+
+            if (currentExpressionState == null || (currentExpressionState != null && talkState.animation.priority > currentExpressionState.animation.priority)) {
+                if (currentExpressionState != null) {
+                    CancelExpressionInstant(currentExpressionState);
+                }
+                featureStates[talkState.animation.feature] = talkState;
+
+                if (talkState.animation.blockBlinking) {
+                    blinkStoppers += 1;
+                }
+                return true;
+            }
+
+            return false;
+        }
+
         private IEnumerator ExpressionRoutine(BlendShapeAnimation animation, SkinnedMeshRenderer renderer, ExpressionState expressionState) {
 
             float stopwatch = 0f;
@@ -142,21 +179,29 @@ namespace MwSkinAdditions {
             }
         }
 
-        public void CancelCurrentExpressions() {
+        public void HaltCurrentExpressions() {
             foreach (ExpressionState expressionState in featureStates.Values) {
                 if (expressionState != null) {
-                    CancelExpression(expressionState);
+                    HaltExpression(expressionState);
                 }
             }
         }
 
         private void CancelExpressionSmooth(ExpressionState expressionState) {
-            CancelExpression(expressionState);
+            HaltExpression(expressionState);
             StartCoroutine(BlendToZero(expressionState));
         }
 
-        private void CancelExpression(ExpressionState expressionState) {
-            StopCoroutine(expressionState.coroutine);
+        private void CancelExpressionInstant(ExpressionState expressionState) {
+            HaltExpression(expressionState);
+            int index = GetBlendShapeIndex(expressionState.animation, expressionState.skinnedMeshRenderer);
+            expressionState.skinnedMeshRenderer.SafeSetBlendShapeWeight(index, 0f);
+        }
+
+        private void HaltExpression(ExpressionState expressionState) {
+            if (expressionState.coroutine != null) {
+                StopCoroutine(expressionState.coroutine);
+            }
             featureActive[expressionState.animation.feature] = false;
             if (!expressionState.finished && expressionState.animation.blockBlinking) {
                 blinkStoppers -= 1;
@@ -202,12 +247,35 @@ namespace MwSkinAdditions {
         }
 
         private void Update() {
+            if (options.talkingAnimations != null) {
+                TalkUpdate();
+            }
+
             if (options.blinkAnimations != null && blinkStoppers <= 0) {
                 BlinkUpdate();
             }
 
             if (options.conditionalIdleAnimations != null) {
                 IdleUpdate();
+            }
+        }
+
+        private void TalkUpdate() {
+            for (int i = 0; i < options.talkingAnimations.Length; i++) {
+                var talkState = talkStates[i];
+                var talkAnim = talkState.animation as TalkBlendShapeAnimation;
+                var type = (int)AkQueryRTPCValue.RTPCValue_GameObject;
+                var result = AkSoundEngine.GetRTPCValue(talkAnim.meterRTPCName, gameObject, (uint)AkQueryRTPCValue.RTPCValue_PlayingID, out var dBFS, ref type);
+                int index = GetBlendShapeIndex(talkAnim, talkState.skinnedMeshRenderer);
+                var weight = 0f;
+                if (result == AKRESULT.AK_Success && dBFS > talkAnim.minDBFS && dBFS != 0f && TrySetTalkExpression(talkState)) { // 0 is default (?)
+                    weight = Mathf.InverseLerp(talkAnim.minDBFS, talkAnim.maxDBFS, dBFS) * 100f;
+                } else {
+                    if (GetFeatureState(talkAnim.feature) == talkState) {
+                        CancelExpressionInstant(talkState);
+                    }
+                }
+                talkState.skinnedMeshRenderer.SafeSetBlendShapeWeight(index, weight);
             }
         }
 
@@ -264,7 +332,7 @@ namespace MwSkinAdditions {
         }
 
         public override void MarkForDeletion() {
-            CancelCurrentExpressions();
+            HaltCurrentExpressions();
             base.MarkForDeletion();
         }
     }
