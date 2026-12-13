@@ -7,6 +7,8 @@ namespace MwSkinAdditions {
 
         private List<CorrectionInstance> correctionInstances;
 
+        public override DeletionContext deletionContext => DeletionContext.BeforeSkinChanged;
+
         public override void Init(EventSub eventSub) {
             correctiveBlendShapes = eventSub.options.correctiveBlendShapes;
             AssignCorrections();
@@ -40,12 +42,11 @@ namespace MwSkinAdditions {
             }
         }
 
-        //private void OnDestroy() {
-        //    foreach (var instance in correctionInstances) {
-        //        if (instance.renderer) {
-        //            instance.renderer.SetBlendShapeWeight(instance.blendShapeIndex, 0f);
-        //        }
-        //    }
-        //}
+        public override void MarkForDeletion() {
+            foreach (var instance in correctionInstances) {
+                instance.source.correctionMethod.SetWeightsToZero(instance);
+            }
+            base.MarkForDeletion();
+        }
     }
 }

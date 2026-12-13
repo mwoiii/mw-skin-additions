@@ -26,8 +26,11 @@ namespace MwSkinAdditions {
 
         public EventSubOptions options;
 
-
         public static Action<GameObject> DifferentSkinAppliedGlobal;
+
+        public Action<GameObject> BeforeDifferentSkinApplied;
+
+        public Action<GameObject> AfterDifferentSkinApplied;
 
         private Action<GameObject> SkinAppliedLobbyEarly; // ensure components are added before any event stuff fires
 
@@ -141,6 +144,10 @@ namespace MwSkinAdditions {
                 SkinAppliedRun += SwapBodyIconRun;
             }
 
+            BeforeDifferentSkinApplied += (GameObject body) => { RemoveMwComponents(body, MwBaseComponent.DeletionContext.BeforeSkinChanged); };
+
+            AfterDifferentSkinApplied += (GameObject body) => { RemoveMwComponents(body, MwBaseComponent.DeletionContext.AfterSkinChanged); };
+
             # region Debug
             /*
             SkinAppliedLobbyEarly += (GameObject _) => { Log.Debug("SkinAppliedLobbyEarly event invoked!"); };
@@ -193,6 +200,17 @@ namespace MwSkinAdditions {
                 ArrayUtils.GetSafe(skinController.skins, skinController.currentSkinIndex).TryGetCustomIcon(out Texture icon)
                ) {
                 characterBody.portraitIcon = icon;
+            }
+        }
+
+        public static void RemoveMwComponents(GameObject body, MwBaseComponent.DeletionContext context) {
+            if (body) {
+                var mwComponents = body.GetComponents<MwBaseComponent>();
+                foreach (var component in mwComponents) {
+                    if (component.deletionContext == context) {
+                        component.MarkForDeletion();
+                    }
+                }
             }
         }
     }

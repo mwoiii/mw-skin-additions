@@ -43,5 +43,12 @@ namespace MwSkinAdditions {
             }
             return -1f;
         }
+
+        public override void SetWeightsToZero(CorrectionInstance instance) {
+            base.SetWeightsToZero(instance);
+            var corrections = duoInstances[instance];
+            corrections[0].renderer.SetBlendShapeWeight(corrections[0].blendShapeIndex, 0f);
+            corrections[1].renderer.SetBlendShapeWeight(corrections[1].blendShapeIndex, 0f);
+        }
     }
 }

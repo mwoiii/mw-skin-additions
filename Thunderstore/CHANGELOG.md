@@ -1,3 +1,9 @@
+## 1.4.0
+
+- Fixed an issue where weights from BlendShape animations could carry across different skins
+
+- Added support for dynamic mouth movements with voicelines
+
 ## 1.3.1
 
 - TransformInstances that evaluate `shouldApply` to false now count as resolved, and thus no longer log errors regarding bone path resolution

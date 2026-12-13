@@ -4,6 +4,10 @@
 
         public abstract float Evaluate(CorrectionInstance instance);
 
+        public virtual void SetWeightsToZero(CorrectionInstance instance) {
+            instance.renderer.SetBlendShapeWeight(instance.blendShapeIndex, 0f);
+        }
+
         public virtual void Init(CorrectionInstance instance) {
             if (debug) {
                 StartDebug(instance);

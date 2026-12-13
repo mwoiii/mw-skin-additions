@@ -5,18 +5,16 @@ using R2API.Utils;
 using RoR2;
 
 namespace MwSkinAdditions {
-
     [BepInDependency(dteeicons.dteeicons.PluginGUID, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(NetworkingAPI.PluginGUID)]
     [BepInDependency(R2API.Skins.PluginGUID)]
     [NetworkCompatibility(CompatibilityLevel.NoNeedForSync)]
     [BepInPlugin(PluginGUID, PluginName, PluginVersion)]
-
     public class MwSkinAdditions : BaseUnityPlugin {
         public const string PluginGUID = PluginAuthor + "." + PluginName;
         public const string PluginAuthor = "mwmw";
         public const string PluginName = "MwSkinAdditions";
-        public const string PluginVersion = "1.3.1";
+        public const string PluginVersion = "1.4.0";
         public static PluginInfo pluginInfo;
         public static MwSkinAdditions instance;
 

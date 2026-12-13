@@ -41,6 +41,8 @@ namespace MwSkinAdditions {
 
         private ExpressionState[] talkStates;
 
+        public override DeletionContext deletionContext => DeletionContext.BeforeSkinChanged;
+
         private class ExpressionState {
             public Coroutine coroutine;
             public BlendShapeAnimation animation;
@@ -175,6 +177,14 @@ namespace MwSkinAdditions {
             foreach (ExpressionState expressionState in featureStates.Values) {
                 if (expressionState != null) {
                     CancelExpressionSmooth(expressionState);
+                }
+            }
+        }
+
+        public void CancelCurrentExpressionsInstant() {
+            foreach (ExpressionState expressionState in featureStates.Values) {
+                if (expressionState != null) {
+                    CancelExpressionInstant(expressionState);
                 }
             }
         }
@@ -332,7 +342,7 @@ namespace MwSkinAdditions {
         }
 
         public override void MarkForDeletion() {
-            HaltCurrentExpressions();
+            CancelCurrentExpressionsInstant();
             base.MarkForDeletion();
         }
     }

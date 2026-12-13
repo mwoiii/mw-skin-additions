@@ -33,7 +33,6 @@ namespace MwSkinAdditions {
         private static bool loaded;
 
         public static void Init() {
-            SubscribeGlobalEvents();
             SubscribeGameEvents();
             SkinCatalog.availability.CallWhenAvailable(SubscribeEventSkins);
         }
@@ -134,10 +133,6 @@ namespace MwSkinAdditions {
             }
         }
 
-        public static void SubscribeGlobalEvents() {
-            EventSub.DifferentSkinAppliedGlobal += RemoveMwComponents;
-        }
-
         public static EventSub GetEventSubFromBody(GameObject body) {
             if (!body) {
                 return null;
@@ -149,6 +144,11 @@ namespace MwSkinAdditions {
             return GetEventSubFromSkinDef(skinDef);
         }
 
+        public static bool TryGetEventSubFromBody(GameObject body, out EventSub eventSub) {
+            eventSub = GetEventSubFromBody(body);
+            return eventSub != null;
+        }
+
         public static EventSub GetEventSubFromSkinDef(SkinDef skinDef) {
             if (skinDef != null && skinDefToEventSub.ContainsKey(skinDef)) {
                 return skinDefToEventSub[skinDef];
@@ -157,6 +157,11 @@ namespace MwSkinAdditions {
             }
 
             return null;
+        }
+
+        public static bool TryGetEventSubFromSkinDef(SkinDef skinDef, out EventSub eventSub) {
+            eventSub = GetEventSubFromSkinDef(skinDef);
+            return eventSub != null;
         }
 
         public static Texture GetCustomIconFromSkinDef(SkinDef skinDef) {
@@ -184,28 +189,28 @@ namespace MwSkinAdditions {
         }
 
         private static IEnumerator OnSkinAppliedBody(On.RoR2.ModelSkinController.orig_ApplySkinAsync orig, ModelSkinController self, int skinIndex, AsyncReferenceHandleUnloadType unloadType) {
+            bool shouldRun = skinIndex != self.currentSkinIndex;
+            var bodyObject = self.characterModel.AsValidOrNull()?.body.AsValidOrNull()?.gameObject;
+            EventSub oldEventSub = shouldRun && ArrayUtils.TryGetSafe(self.skins, self.currentSkinIndex, out SkinDef oldSkinDef) ? GetEventSubFromSkinDef(oldSkinDef) : null;
+
+            oldEventSub?.BeforeDifferentSkinApplied?.Invoke(bodyObject ? bodyObject : self.gameObject);
+
             var origSelf = orig(self, skinIndex, unloadType);
             while (origSelf.MoveNext()) {
                 yield return origSelf.Current;
             }
 
-            GameObject bodyObject = null;
-            EventSub bodyEventSub = null;
-
-            if (self && self.characterModel & self.characterModel.body) {
-                bodyObject = self.characterModel.body.gameObject;
+            if (!shouldRun) {
+                yield break;
             }
 
-            if (bodyObject) {
-                bodyEventSub = GetEventSubFromBody(bodyObject);
-                EventSub.DifferentSkinAppliedGlobal?.Invoke(bodyObject);
-            } else {
-                EventSub.DifferentSkinAppliedGlobal?.Invoke(self.gameObject);
-            }
+            oldEventSub?.AfterDifferentSkinApplied?.Invoke(bodyObject ? bodyObject : self.gameObject);
 
-            if (bodyObject && bodyEventSub != null) {
-                bodyEventSub.SkinAppliedRun?.Invoke(bodyObject);
-            } else if (!bodyObject && ArrayUtils.GetSafe(self.skins, self.currentSkinIndex) is SkinDef skinDef && GetEventSubFromSkinDef(skinDef) is EventSub cssBodyEventSub) {
+            EventSub.DifferentSkinAppliedGlobal?.Invoke(bodyObject ? bodyObject : self.gameObject);
+
+            if (bodyObject && TryGetEventSubFromBody(bodyObject, out var runBodyEventSub)) {
+                runBodyEventSub.SkinAppliedRun?.Invoke(bodyObject);
+            } else if (!bodyObject && ArrayUtils.TryGetSafe(self.skins, self.currentSkinIndex, out var skinDef) && TryGetEventSubFromSkinDef(skinDef, out var cssBodyEventSub)) {
                 cssBodyEventSub?.SkinAppliedLobby?.Invoke(self.gameObject);
             }
         }
@@ -276,20 +281,20 @@ namespace MwSkinAdditions {
 
             ILCursor c = new ILCursor(il);
             // tougher times
-            if (c.TryGotoNext(x => x.MatchLdsfld("RoR2.HealthComponent+AssetReferences", "bearEffectPrefab")) &&
+            if (c.TryGotoNext(x => x.MatchLdsfld(typeof(HealthComponent.AssetReferences), nameof(HealthComponent.AssetReferences.bearEffectPrefab))) &&
                 c.TryGotoNext(x => x.MatchLdloc(out _)) &&
                 c.TryGotoNext(x => x.MatchLdcI4(out _)) &&
-                c.TryGotoNext(MoveType.After, x => x.MatchCallOrCallvirt("RoR2.EffectManager", "SpawnEffect"))
-                ) {
+                c.TryGotoNext(MoveType.After, x => x.MatchCallOrCallvirt(typeof(EffectManager), nameof(EffectManager.SpawnEffect)))
+               ) {
                 c.Emit(OpCodes.Ldarg_0);
                 c.EmitDelegate(invokeBearBlockDelegate);
 
                 // safer spaces
-                if (c.TryGotoNext(x => x.MatchLdsfld("RoR2.HealthComponent+AssetReferences", "bearVoidEffectPrefab")) &&
+                if (c.TryGotoNext(x => x.MatchLdsfld(typeof(HealthComponent.AssetReferences), nameof(HealthComponent.AssetReferences.bearVoidEffectPrefab))) &&
                     c.TryGotoNext(x => x.MatchLdloc(out _)) &&
                     c.TryGotoNext(x => x.MatchLdcI4(out _)) &&
-                    c.TryGotoNext(MoveType.After, x => x.MatchCallOrCallvirt("RoR2.EffectManager", "SpawnEffect"))
-                    ) {
+                    c.TryGotoNext(MoveType.After, x => x.MatchCallOrCallvirt(typeof(EffectManager), nameof(EffectManager.SpawnEffect)))
+                   ) {
                     c.Emit(OpCodes.Ldarg_0);
                     c.EmitDelegate(invokeBearBlockDelegate);
                 }
@@ -314,10 +319,10 @@ namespace MwSkinAdditions {
 
             ILCursor c = new ILCursor(il);
             int pickupLoc = 2;
-            if (c.TryGotoNext(x => x.MatchCallOrCallvirt(typeof(PickupCatalog).GetMethod("GetPickupDef")),   // grab pickupdef loc from:                                                                                                
-                              x => x.MatchStloc(out pickupLoc)) &&                                           // PickupDef pickupDef = PickupCatalog.GetPickupDef(pickupState.pickupIndex);
-                c.TryGotoNext(x => x.MatchLdfld<PickupDef.GrantContext>("shouldDestroy") &&              // then match:
-                c.TryGotoNext(MoveType.After, x => x.MatchStfld<GenericPickupController>("consumed")))   // consumed = context.shouldDestroy;
+            if (c.TryGotoNext(x => x.MatchCallOrCallvirt(typeof(PickupCatalog), nameof(PickupCatalog.GetPickupDef)),                   // grab pickupdef loc from:                                                                                                
+                              x => x.MatchStloc(out pickupLoc)) &&                                                                     // PickupDef pickupDef = PickupCatalog.GetPickupDef(pickupState.pickupIndex);
+                c.TryGotoNext(x => x.MatchLdfld<PickupDef.GrantContext>(nameof(PickupDef.GrantContext.shouldDestroy))) &&               // then match:
+                c.TryGotoNext(MoveType.After, x => x.MatchStfld<GenericPickupController>(nameof(GenericPickupController.consumed)))   // consumed = context.shouldDestroy;
                ) {
                 c.Emit(OpCodes.Ldarg_1);
                 c.Emit(OpCodes.Ldloc, pickupLoc);
@@ -420,15 +425,6 @@ namespace MwSkinAdditions {
                 return model.GetComponent<ExpressionController>();
             }
             return null;
-        }
-
-        public static void RemoveMwComponents(GameObject body) {
-            if (body) {
-                var mwComponents = body.GetComponents<MwBaseComponent>();
-                foreach (var component in mwComponents) {
-                    component.MarkForDeletion();
-                }
-            }
         }
 
         private static void OnBodyUpdate(On.RoR2.CharacterBody.orig_Update orig, CharacterBody self) {
