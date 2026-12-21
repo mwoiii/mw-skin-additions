@@ -15,6 +15,8 @@ namespace MwSkinAdditions {
 
         public TalkBlendShapeAnimation[] talkingAnimations = null;
 
+        public GazeData gazeData = null;
+
         public Texture customIcon {
             get {
                 return customIcons == null || customIcons.Length <= 0 ? null : customIcons[0];

@@ -1,14 +1,16 @@
+using HG;
 using RoR2;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using static RoR2.AimAnimator;
 
 namespace MwSkinAdditions {
     public class ExpressionController : MwBaseComponent {
 
         private EventSubOptions options;
 
-        // dumb but can't change now or mods break
+        // dumb
         private CharacterBody cachedCharacterBody;
 
         public CharacterBody characterBody {
@@ -23,7 +25,7 @@ namespace MwSkinAdditions {
 
         private Dictionary<string, SkinnedMeshRenderer> cachedRenderers = new Dictionary<string, SkinnedMeshRenderer>();
 
-        private Dictionary<string, int> cachedBlendShapes = new Dictionary<string, int>();
+        private Dictionary<BlendShape, int> cachedBlendShapes = new Dictionary<BlendShape, int>();
 
         private Dictionary<int, ExpressionState> featureStates = new Dictionary<int, ExpressionState>();
 
@@ -40,6 +42,16 @@ namespace MwSkinAdditions {
         private int blinkStoppers;
 
         private ExpressionState[] talkStates;
+
+        private AimAnimator aimAnimator;
+
+        private float pitchMult;
+
+        private float yawMult;
+
+        private AimAngles eyesVelocity;
+
+        private AimAngles eyesAngle;
 
         public override DeletionContext deletionContext => DeletionContext.BeforeSkinChanged;
 
@@ -60,6 +72,13 @@ namespace MwSkinAdditions {
         }
 
         private void Start() {
+            if (options.gazeData != null && SkinEvents.GetModelFromEventBody(gameObject).AsValidOrNull()?.TryGetComponent(out aimAnimator) == true) {
+                var highestPitch = Mathf.Max(Mathf.Abs(aimAnimator.pitchRangeMin), Mathf.Abs(aimAnimator.pitchRangeMax));
+                pitchMult = (highestPitch != 0f ? 1f / highestPitch : 0f);
+                var highestYaw = Mathf.Max(Mathf.Abs(aimAnimator.yawRangeMin), Mathf.Abs(aimAnimator.yawRangeMax));
+                yawMult = (highestYaw != 0f ? 1f / highestYaw : 0f);
+            }
+
             if (options.talkingAnimations != null) {
                 talkStates = new ExpressionState[options.talkingAnimations.Length];
                 for (int i = 0; i < options.talkingAnimations.Length; i++) {
@@ -80,8 +99,11 @@ namespace MwSkinAdditions {
         }
 
         private SkinnedMeshRenderer GetSkinnedMeshRenderer(string meshName) {
-            if (cachedRenderers.ContainsKey(meshName) && cachedRenderers[meshName] is SkinnedMeshRenderer cachedRenderer) {
-                return cachedRenderer;
+            if (cachedRenderers.ContainsKey(meshName)) {
+                var cachedRenderer = cachedRenderers[meshName];
+                if (cachedRenderer) {
+                    return cachedRenderer;
+                }
             }
 
             SkinnedMeshRenderer renderer = null;
@@ -247,16 +269,20 @@ namespace MwSkinAdditions {
             return false;
         }
 
-        private int GetBlendShapeIndex(BlendShapeAnimation animation, SkinnedMeshRenderer skinnedMeshRenderer) {
-            if (cachedBlendShapes.ContainsKey(animation.blendShapeName)) {
-                return cachedBlendShapes[animation.blendShapeName];
+        private int GetBlendShapeIndex(BlendShape blendShape, SkinnedMeshRenderer skinnedMeshRenderer) {
+            if (cachedBlendShapes.ContainsKey(blendShape)) {
+                return cachedBlendShapes[blendShape];
             }
-            int index = skinnedMeshRenderer.sharedMesh.GetBlendShapeIndex(animation.blendShapeName);
-            cachedBlendShapes[animation.blendShapeName] = index;
+            int index = skinnedMeshRenderer.sharedMesh.GetBlendShapeIndex(blendShape.blendShapeName);
+            cachedBlendShapes[blendShape] = index;
             return index;
         }
 
         private void Update() {
+            if (options.gazeData != null && aimAnimator) {
+                GazeUpdate();
+            }
+
             if (options.talkingAnimations != null) {
                 TalkUpdate();
             }
@@ -267,6 +293,67 @@ namespace MwSkinAdditions {
 
             if (options.conditionalIdleAnimations != null) {
                 IdleUpdate();
+            }
+        }
+
+        private void GazeUpdate() {
+            // code mostly copied from aimAnimator's ApproachDesiredAngles
+            AimAngles aimAngles;
+            float maxSpeed;
+            if (aimAnimator.shouldGiveup) {
+                aimAngles = new AimAngles {
+                    pitch = 0f,
+                    yaw = 0f
+                };
+                maxSpeed = options.gazeData.lookReturnSpeed;
+            } else {
+                aimAngles = aimAnimator.clampedLocalAnglesToAimVector;
+                maxSpeed = options.gazeData.lookActiveSpeed;
+            }
+
+            eyesAngle = new AimAngles {
+                pitch = Mathf.SmoothDampAngle(eyesAngle.pitch, aimAngles.pitch, ref eyesVelocity.pitch, options.gazeData.eyesSmoothTime, maxSpeed),
+                yaw = !aimAnimator.fullYaw ?
+                    Mathf.SmoothDamp(eyesAngle.yaw, aimAngles.yaw, ref eyesVelocity.yaw, options.gazeData.eyesSmoothTime, maxSpeed) :
+                    NormalizeAngle(Mathf.SmoothDampAngle(eyesAngle.yaw, aimAngles.yaw, ref eyesVelocity.yaw, options.gazeData.eyesSmoothTime, maxSpeed))
+            };
+            if (float.IsNaN(eyesAngle.pitch)) {
+                eyesAngle.pitch = 0f;
+            }
+            if (float.IsNaN(eyesAngle.yaw)) {
+                eyesAngle.yaw = 0f;
+            }
+
+            // -ve pitch: up
+            // -ve yaw: left
+            var pitchNorm = eyesAngle.pitch * pitchMult;
+            var yawNorm = eyesAngle.yaw * yawMult;
+
+            var sum = Mathf.Abs(pitchNorm) + Mathf.Abs(yawNorm);
+            if (Mathf.Approximately(sum, 0f)) {
+                sum = 1f;
+            }
+
+            var pitchWeight = pitchNorm * (pitchNorm / sum) * 100f;
+            var yawWeight = yawNorm * (yawNorm / sum) * 100f;
+
+            SetAllToWeight(options.gazeData.up, pitchNorm < 0f ? pitchWeight : 0f);
+            SetAllToWeight(options.gazeData.down, pitchNorm > 0f ? pitchWeight : 0f);
+            SetAllToWeight(options.gazeData.left, yawNorm < 0f ? yawWeight : 0f);
+            SetAllToWeight(options.gazeData.right, yawNorm > 0f ? yawWeight : 0f);
+        }
+
+        private void SetAllToWeight(BlendShape[] blendShapes, float weight) {
+            if (blendShapes == null) {
+                return;
+            }
+            foreach (var blendShape in blendShapes) {
+                if (blendShape == null) {
+                    continue;
+                }
+                var renderer = GetSkinnedMeshRenderer(blendShape.meshName);
+                renderer.SetBlendShapeWeight(GetBlendShapeIndex(blendShape, renderer), weight);
+                //Log.Info($"Set {blendShape.blendShapeName} to weight {weight}");
             }
         }
 

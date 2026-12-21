@@ -1,8 +1,12 @@
+## 1.5.0
+
+- Added support for BlendShape movements in accordance to `aimAnimator`'s pitch/yaw values (`gazeData`)
+
 ## 1.4.0
 
 - Fixed an issue where weights from BlendShape animations could carry across different skins
 
-- Added support for dynamic mouth movements with voicelines
+- Added support for dynamic mouth movements with voicelines (`talkingAnimations`)
 
 ## 1.3.1
 
@@ -14,7 +18,7 @@
 
 ## 1.2.0
 
-- Added the ability to provide icon portrait overrides on a per-skin basis
+- Added the ability to provide icon portrait overrides on a per-skin basis (`customIcons`)
   - Compatible with the Icons mod by DTEE (i.e. nothing should break. Icon portraits provided through this mod take precedence)
 <br></br>
 - The `DifferentSkinAppliedGlobal` event now correctly fires when switching to another registered skin
