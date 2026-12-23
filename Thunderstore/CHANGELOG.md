@@ -1,3 +1,7 @@
+## 1.5.1
+
+- TransformationInstances now have a field for accessing their corresponding `CharacterBody`
+
 ## 1.5.0
 
 - Added support for BlendShape movements in accordance to `aimAnimator`'s pitch/yaw values (`gazeData`)

@@ -5,6 +5,8 @@ namespace MwSkinAdditions {
     public class TransformationInstance {
         public GameObject model;
 
+        public CharacterBody body;
+
         public Transform boneTransform;
 
         public Transform relativeBone;
@@ -23,10 +25,11 @@ namespace MwSkinAdditions {
 
         public bool resolved;
 
-        public TransformationInstance(GameObject model, Animator animator, BoneTransformation source) {
+        public TransformationInstance(GameObject model, Animator animator, BoneTransformation source, CharacterBody body) {
             this.model = model;
             this.animator = animator;
             this.source = source;
+            this.body = body;
             if (model) {
                 shouldApply = (
                     // in a run

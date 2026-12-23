@@ -67,11 +67,8 @@ namespace MwSkinAdditions {
             _rtiLocalScaleVector = rtiBoneTransformation.localScale;
             model = SkinEvents.GetModelFromEventBody(gameObject);
             animator = model.AsValidOrNull()?.GetComponent<Animator>();
-            AssignTransformations();
-        }
-
-        private void Start() {
             characterBody = GetComponent<CharacterBody>();
+            AssignTransformations();
         }
 
         private void AssignTransformations() {
@@ -82,7 +79,7 @@ namespace MwSkinAdditions {
             }
 
             for (int i = 0; i < boneTransformations.Length; i++) {
-                TransformationInstance transformInstance = new TransformationInstance(model, animator, boneTransformations[i]);
+                TransformationInstance transformInstance = new TransformationInstance(model, animator, boneTransformations[i], characterBody);
 
                 if (transformInstance.resolved) {
                     if (transformInstance.shouldApply) {
